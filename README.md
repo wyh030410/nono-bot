@@ -38,3 +38,4 @@ pytest
 
 Saving sessions to disk, context compaction, permissions, skills, memory and
 sub-agents, one at a time.
+2026/12/4
