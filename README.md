@@ -25,6 +25,8 @@ export NONO_MODEL=model-name
 python -m nono
 ```
 
+`python -m nono --version` prints the version and exits. Python 3.10 or newer is required.
+
 ## Test
 
 ```bash
