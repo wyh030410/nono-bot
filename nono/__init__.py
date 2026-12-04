@@ -1,3 +1,3 @@
-"""Nono —— 一个从零搭起来的 agent harness。"""
+"""Nono: an agent harness built from scratch."""
 
 __version__ = "0.0.1"

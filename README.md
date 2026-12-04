@@ -2,36 +2,37 @@
 
 Nono bot - my own agent harness
 
-一个从零搭起来的终端 agent harness，用 Python 写，不依赖任何框架。
+A terminal agent harness built from scratch in Python, with no framework.
 
-## 现在有什么
+## What is here
 
-| 文件 | 作用 |
+| File | What it does |
 |---|---|
-| `nono/loop.py` | 循环：想、做、看，重复，直到模型不再调用工具或到达步数上限 |
-| `nono/model.py` | 模型接口，和一个 OpenAI 兼容的实现（只用标准库） |
-| `nono/tools.py` | 工具登记处，和两个只读工具 `read_file`、`list_dir` |
-| `nono/__main__.py` | 终端入口 |
-| `tests/test_loop.py` | 用假模型做的离线测试 |
+| `nono/loop.py` | The loop: reason, act, observe, and repeat until the model stops calling tools or the step limit is reached |
+| `nono/model.py` | The model interface, and an OpenAI-compatible implementation that uses only the standard library |
+| `nono/tools.py` | The tool registry, and two read-only tools: `read_file` and `list_dir` |
+| `nono/__main__.py` | The terminal entry point |
+| `tests/test_loop.py` | Offline tests that use a scripted fake model |
 
-## 运行
+## Run
 
-设置三个环境变量，然后启动：
+Set three environment variables, then start it:
 
 ```bash
-export NONO_API_BASE=https://你的接口地址/v1
-export NONO_API_KEY=你的密钥
-export NONO_MODEL=模型名
+export NONO_API_BASE=https://your-endpoint/v1
+export NONO_API_KEY=your-key
+export NONO_MODEL=model-name
 python -m nono
 ```
 
-## 测试
+## Test
 
 ```bash
 pip install pytest
 pytest
 ```
 
-## 接下来
+## Next
 
-会话落盘、上下文压缩、权限、skills、记忆、子代理，一项一项加。
+Saving sessions to disk, context compaction, permissions, skills, memory and
+sub-agents, one at a time.
