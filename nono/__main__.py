@@ -1,4 +1,4 @@
-"""终端入口：python -m nono"""
+"""The terminal entry point: python -m nono"""
 
 from __future__ import annotations
 
@@ -8,12 +8,13 @@ from nono.loop import run_loop
 from nono.model import ModelError, OpenAICompatModel
 from nono.tools import default_tools
 
-SYSTEM = ("你是 Nono，一个运行在用户终端里的编程助手。"
-          "需要了解项目时先用工具查看文件，不要凭空猜测。回答简洁。")
+SYSTEM = ("You are Nono, a coding assistant running in the user's terminal. "
+          "When you need to know about the project, look at its files with your tools "
+          "instead of guessing. Keep answers short. Reply in the user's language.")
 
 
 def show(kind: str, event: dict) -> None:
-    """把循环里发生的事打印出来，这样能看见它在干什么。"""
+    """Print what the loop is doing, so it can be watched."""
     if kind == "tool_start":
         print(f"  · {event['tool']} {event['args']}")
 
@@ -26,10 +27,10 @@ def main() -> int:
         return 1
     tools = default_tools(".")
     messages = [{"role": "system", "content": SYSTEM}]
-    print("Nono 已就绪。输入 exit 退出。")
+    print("Nono is ready. Type exit to quit.")
     while True:
         try:
-            text = input("\n你> ").strip()
+            text = input("\nyou> ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
@@ -41,10 +42,10 @@ def main() -> int:
         try:
             result = run_loop(model, messages, tools, observer=show)
         except ModelError as exc:
-            print(f"出错了：{exc}")
-            messages.pop()   # 这句话没有得到回答，别留在记录里
+            print(f"Error: {exc}")
+            messages.pop()   # this message got no answer; do not keep it
             continue
-        print(f"\nNono> {result.reply}")
+        print(f"\nnono> {result.reply}")
 
 
 if __name__ == "__main__":
