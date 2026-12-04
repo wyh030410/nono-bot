@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 
+from nono import __version__
 from nono.loop import run_loop
 from nono.model import ModelError, OpenAICompatModel
 from nono.tools import default_tools
@@ -19,7 +20,11 @@ def show(kind: str, event: dict) -> None:
         print(f"  · {event['tool']} {event['args']}")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if "--version" in args:
+        print(f"nono {__version__}")
+        return 0
     try:
         model = OpenAICompatModel.from_env()
     except ModelError as exc:
