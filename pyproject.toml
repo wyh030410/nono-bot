@@ -1,0 +1,13 @@
+[project]
+name = "nono-bot"
+version = "0.0.1"
+description = "Nono bot - my own agent harness"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
