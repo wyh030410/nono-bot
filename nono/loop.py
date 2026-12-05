@@ -31,6 +31,11 @@ from nono.tools import ToolRegistry
 # needs to know who is watching.
 Observer = Callable[[str, dict[str, Any]], None]
 
+# A recorder is handed every message the loop adds to the conversation, at the
+# moment it is added. A session uses it to save the turn as it happens
+# (nono/session.py), so a crash loses nothing that was already said.
+Recorder = Callable[[dict[str, Any]], None]
+
 LIMIT_NOTE = ("You have reached the step limit for this turn and cannot call any more tools. "
               "Answer now from what you already gathered, and say what is missing.")
 
@@ -44,11 +49,19 @@ class LoopResult:
 
 
 def run_loop(model: Model, messages: list[dict], tools: ToolRegistry,
-             max_steps: int = 10, observer: Observer | None = None) -> LoopResult:
+             max_steps: int = 10, observer: Observer | None = None,
+             record: Recorder | None = None) -> LoopResult:
     """Run one turn. `messages` is appended to in place: when the call
     returns, it is the full record of the turn."""
     notify = observer or (lambda kind, event: None)
     result = LoopResult(reply="")
+
+    def add(message: dict[str, Any]) -> None:
+        """The only way a message enters the conversation: append it, then
+        hand it to the recorder."""
+        messages.append(message)
+        if record is not None:
+            record(message)
 
     for step in range(1, max_steps + 1):
         result.steps = step
@@ -66,7 +79,7 @@ def run_loop(model: Model, messages: list[dict], tools: ToolRegistry,
                               "arguments": json.dumps(call.args, ensure_ascii=False)}}
                 for call in completion.tool_calls
             ]
-        messages.append(assistant)
+        add(assistant)
 
         # ---- exit 1: no tool calls, so the model is talking to the person
         if not completion.tool_calls:
@@ -82,13 +95,13 @@ def run_loop(model: Model, messages: list[dict], tools: ToolRegistry,
             event = {"tool": call.name, "args": call.args, "output": output}
             result.tool_calls.append(event)
             notify("tool", event)
-            messages.append({"role": "tool", "tool_call_id": call.id, "content": output})
+            add({"role": "tool", "tool_call_id": call.id, "content": output})
 
     # ---- exit 2: out of steps. Ask once more, without tools.
     result.limit_reached = True
-    messages.append({"role": "user", "content": LIMIT_NOTE})
+    add({"role": "user", "content": LIMIT_NOTE})
     completion = model.complete(messages, [])
     notify("model", {"step": max_steps + 1, "text": completion.text, "tool_calls": 0, "final": True})
-    messages.append({"role": "assistant", "content": completion.text})
+    add({"role": "assistant", "content": completion.text})
     result.reply = completion.text
     return result
