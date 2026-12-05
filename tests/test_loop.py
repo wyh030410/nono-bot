@@ -100,6 +100,31 @@ def test_observer_sees_tool_events():
     assert seen == ["model", "tool_start", "tool", "model"]
 
 
+def test_recorder_gets_every_message_the_loop_adds():
+    recorded = []
+    model = ScriptedModel([
+        Completion(tool_calls=[ToolCall("c1", "echo", {"text": "a"})]),
+        Completion(text="done"),
+    ])
+    messages = [{"role": "user", "content": "go"}]
+    run_loop(model, messages, echo_registry(), record=recorded.append)
+    # Everything after the user's own message came from the loop, in order.
+    assert recorded == messages[1:]
+    assert [m["role"] for m in recorded] == ["assistant", "tool", "assistant"]
+
+
+def test_recorder_also_gets_the_step_limit_note():
+    recorded = []
+    model = ScriptedModel([
+        Completion(tool_calls=[ToolCall("c1", "echo", {"text": "a"})]),
+        Completion(text="that is all"),
+    ])
+    run_loop(model, [{"role": "user", "content": "go"}], echo_registry(),
+             max_steps=1, record=recorded.append)
+    assert [m["role"] for m in recorded] == ["assistant", "tool", "user", "assistant"]
+    assert recorded[2]["content"] == LIMIT_NOTE
+
+
 def test_builtin_tools_stay_inside_the_workdir(tmp_path):
     (tmp_path / "a.txt").write_text("hello", encoding="utf-8")
     (tmp_path / "sub").mkdir()
