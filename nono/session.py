@@ -21,6 +21,7 @@ the prompt reaches old sessions too.
 from __future__ import annotations
 
 import json
+import os
 import secrets
 from datetime import datetime
 from pathlib import Path
@@ -58,8 +59,22 @@ class Session:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         entry = {"time": datetime.now().astimezone().isoformat(timespec="seconds"),
                  "message": message}
+        line = json.dumps(entry, ensure_ascii=False) + "\n"
+        if self._ends_mid_line():
+            # The last write was cut short by a crash. Start a fresh line, or
+            # this message would be glued onto the broken one and lost with it.
+            line = "\n" + line
         with self.path.open("a", encoding="utf-8") as file:
-            file.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            file.write(line)
+
+    def _ends_mid_line(self) -> bool:
+        """True when the file's last character is not a line break."""
+        try:
+            with self.path.open("rb") as file:
+                file.seek(-1, os.SEEK_END)
+                return file.read(1) != b"\n"
+        except OSError:
+            return False   # no file yet, or an empty one
 
     def load(self) -> list[dict]:
         """Read every saved message back, in order."""

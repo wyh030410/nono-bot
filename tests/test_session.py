@@ -73,6 +73,17 @@ def test_a_line_cut_short_by_a_crash_is_skipped(tmp_path):
     assert session.load() == [{"role": "user", "content": "hi"}]
 
 
+def test_a_message_saved_after_a_cut_line_is_not_lost(tmp_path):
+    path = tmp_path / "s.jsonl"
+    session = Session(path)
+    session.append({"role": "user", "content": "before"})
+    with path.open("a", encoding="utf-8") as file:
+        file.write('{"time": "2026-12-05T09:00:00", "message": {"role": "assis')   # no line break
+    session.append({"role": "user", "content": "after"})
+    # The new message starts on its own line, so only the cut line is lost.
+    assert [m["content"] for m in session.load()] == ["before", "after"]
+
+
 def test_latest_is_the_most_recently_used_session(tmp_path):
     assert Session.latest(tmp_path / "missing") is None
     old, new = Session(tmp_path / "a.jsonl"), Session(tmp_path / "b.jsonl")

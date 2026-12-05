@@ -60,6 +60,21 @@ python -m nono --continue
 It answers, because the earlier messages were read back from the file. Run
 it without `--continue` and it will not know.
 
+### Experiment: fake a crash
+
+Act out a write that was cut short. `printf` prints text without a line
+break at the end, and `>>` appends it to a file. Use the file name that
+`ls .nono/sessions` showed you:
+
+```bash
+printf '{"broken' >> .nono/sessions/YOUR-FILE.jsonl
+python -m nono --continue
+```
+
+The session still loads, with the same number of messages as before. Say
+something, exit, and `cat` the file: the broken piece sits on a line of its
+own, and your new message is intact on the next one.
+
 ## Exercise
 
 `Session.load` skips blank lines, but no test proves it. Add one.
