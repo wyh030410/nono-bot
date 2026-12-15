@@ -168,6 +168,11 @@ def test_a_long_argument_is_cut_and_the_cut_is_stated():
     assert lines[-1] == "  | ... (5000 characters in total)"
 
 
+def test_a_line_break_at_the_end_is_not_reported_as_a_cut():
+    assert describe_call({"content": "hi\n"}) == ["content: hi"]
+    assert describe_call({"content": "one\ntwo\n"}) == ["content:", "  | one", "  | two"]
+
+
 # ---- write_file and edit_file
 
 def file_tools(tmp_path) -> ToolRegistry:
