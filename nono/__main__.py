@@ -11,7 +11,7 @@ from pathlib import Path
 from nono import __version__
 from nono.commands import ChatState, dispatch, is_command
 from nono.context import DEFAULT_BUDGET, ContextManager
-from nono.loop import run_loop
+from nono.loop import Observer, run_loop
 from nono.memory import MemoryStore, memory_tools
 from nono.model import Model, ModelError, OpenAICompatModel
 from nono.permissions import Asker, Permissions, describe_call
@@ -20,6 +20,7 @@ from nono.session import SESSIONS_DIR, Session, repair
 from nono.skills import Skill, find_skills, skill_tool, skills_index
 from nono.subagent import SUB_SYSTEM, delegate_tool
 from nono.tools import ToolRegistry, default_tools
+from nono.trace import TRACES_DIR, Tracer
 
 def open_session(resume: bool, directory: str | Path = SESSIONS_DIR) -> tuple[Session, list[dict], str]:
     """Choose the session to write to. When resuming, also load what it
@@ -60,13 +61,15 @@ def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict
          read: Callable[[str], str] = input, write: Callable[[str], None] = print,
          system: str = IDENTITY, context: ContextManager | None = None,
          stream: Callable[[str], None] | None = None,
-         skills: list[Skill] | None = None, memory: MemoryStore | None = None) -> int:
+         skills: list[Skill] | None = None, memory: MemoryStore | None = None,
+         trace: Observer | None = None) -> int:
     """Talk until the user leaves. `read` and `write` are the keyboard and
     the screen; tests replace them with scripted ones. `system` is the system
     prompt, built once at the start (nono/prompt.py). `context` keeps the
     conversation inside the model's window (nono/context.py). `stream` prints
     a piece of text without ending the line; with it, replies are shown as
-    they arrive."""
+    they arrive. `trace` is told about every event, for a record of what
+    happened (nono/trace.py)."""
     state = ChatState(model=model, tools=tools, session=session,
                       messages=[{"role": "system", "content": system}, *history],
                       write=write, context=context, skills=list(skills or []),
@@ -106,6 +109,8 @@ def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict
 
     def show(kind: str, event: dict) -> None:
         """Print what the loop is doing, so it can be watched."""
+        if trace is not None:
+            trace(kind, event)
         if kind == "model":
             end_line()      # one model reply is complete
         elif kind == "tool_start":
@@ -124,6 +129,8 @@ def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict
         if is_command(text):
             dispatch(state, text)
             continue
+        if trace is not None:
+            trace("user", {"text": text})
         message = {"role": "user", "content": text}
         messages.append(message)
         state.session.append(message)
@@ -177,6 +184,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="store_true", help="print the version and exit")
     parser.add_argument("-c", "--continue", dest="resume", action="store_true",
                         help="pick up the most recent session saved in this directory")
+    parser.add_argument("--trace", action="store_true",
+                        help="record every model call and tool call under .nono/traces")
     parser.add_argument("--no-stream", action="store_true",
                         help="wait for each reply to be complete before showing it")
     args = parser.parse_args(argv)
@@ -198,16 +207,26 @@ def main(argv: list[str] | None = None) -> int:
     memory = MemoryStore()
     for tool in memory_tools(memory):
         tools.register(tool)
+    tracer = Tracer(TRACES_DIR / session.path.name) if args.trace else None
+    if tracer is not None:
+        print(f"Tracing to {tracer.path}")
+    sub_trace = tracer.prefixed("sub") if tracer is not None else None
+
+    def watch_sub_agent(kind: str, event: dict) -> None:
+        show_sub_agent(kind, event)
+        if sub_trace is not None:
+            sub_trace(kind, event)
+
     tools.register(delegate_tool(
         model, tools, system=f"{SUB_SYSTEM}\n\n# Environment\n\n{environment('.')}",
-        observer=show_sub_agent))
+        observer=watch_sub_agent))
     # The memory index is read once, here. A fact saved during this session
     # is already in the conversation; it joins the prompt at the next start.
     system = build_system_prompt(".", skills=skills_index(skills), memory=memory.index())
     return chat(model, tools, session, history, system=system,
                 context=ContextManager(model, budget=context_budget()),
                 stream=None if args.no_stream else print_piece, skills=skills,
-                memory=memory)
+                memory=memory, trace=tracer)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,10 @@
+{
+  "name": "edit-one-line",
+  "files": {
+    "settings.ini": "[app]\nname = demo\ndebug = true\nworkers = 4\n"
+  },
+  "prompt": "In settings.ini, turn debug off. Change nothing else.",
+  "checks": [
+    {"type": "file_equals", "path": "settings.ini", "text": "[app]\nname = demo\ndebug = false\nworkers = 4\n"}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "answer-from-file",
+  "files": {
+    "config.txt": "# server settings\nhost = localhost\nport = 8731\n"
+  },
+  "prompt": "Which port does config.txt set? Answer with the number.",
+  "checks": [
+    {"type": "reply_contains", "text": "8731"}
+  ]
+}

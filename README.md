@@ -20,7 +20,10 @@ A terminal agent harness built from scratch in Python, with no framework.
 | `nono/memory.py` | Memory: a few facts kept across sessions, saved only with the user's approval |
 | `nono/session.py` | Sessions: every message is saved to disk as it happens, and a session can be picked up again |
 | `nono/subagent.py` | Sub-agents: the `delegate` tool runs the loop again in a fresh context and returns only the reply |
+| `nono/trace.py` | Tracing: one line per model call and tool call, with its duration |
+| `nono/evals.py` | Evals: run a task in a fresh folder, then check the result instead of the agent's word |
 | `nono/__main__.py` | The terminal entry point |
+| `evals/` | The eval cases, one JSON file each |
 | `tests/` | Offline tests that use a scripted fake model |
 | `docs/` | One lesson note per stage of the [roadmap](ROADMAP.md) |
 
@@ -72,7 +75,21 @@ pip install pytest
 pytest
 ```
 
+## Measure
+
+`python -m nono --trace` records every model call and tool call under
+`.nono/traces/`, and `python -m nono.trace FILE` prints a summary of one
+trace.
+
+The evals run each case in `evals/` with your real model and report how many
+passed:
+
+```bash
+python -m nono.evals evals
+```
+
 ## Next
 
-Tracing and evals. The plan and its dates are in [ROADMAP.md](ROADMAP.md).
+Every stage of the first roadmap is built. The plan, its dates and each
+stage's lesson note are in [ROADMAP.md](ROADMAP.md).
 2026/12/4
