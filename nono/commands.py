@@ -11,13 +11,14 @@ state of the chat and whatever was typed after the name.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from nono.context import ContextManager
 from nono.model import Model, ModelError
 from nono.permissions import ALLOW, DENY
 from nono.session import Session
+from nono.skills import Skill
 from nono.tools import ToolRegistry
 
 
@@ -30,6 +31,7 @@ class ChatState:
     messages: list[dict[str, Any]]
     write: Callable[[str], None]
     context: ContextManager | None = None
+    skills: list[Skill] = field(default_factory=list)
     done: bool = False          # set by /exit; the chat ends after the command
 
 
@@ -51,6 +53,14 @@ def _tools(state: ChatState, rest: str) -> None:
         tool = state.tools.get(schema["function"]["name"])
         label = labels.get(state.tools.permissions.decide(tool), "asks first")
         state.write(f"  {tool.name:<13}{label}")
+
+
+def _skills(state: ChatState, rest: str) -> None:
+    if not state.skills:
+        state.write("This project has no skills. A skill is a folder with a SKILL.md "
+                    "file under .nono/skills/.")
+    for skill in state.skills:
+        state.write(f"  {skill.name}: {skill.description}")
 
 
 def _clear(state: ChatState, rest: str) -> None:
@@ -84,6 +94,7 @@ def _exit(state: ChatState, rest: str) -> None:
 COMMANDS: dict[str, Command] = {command.name: command for command in (
     Command("help", "show this list", _help),
     Command("tools", "list the tools and whether each one asks first", _tools),
+    Command("skills", "list this project's skills", _skills),
     Command("compact", "summarize the older part of the conversation now", _compact),
     Command("clear", "start a new conversation in a new session file", _clear),
     Command("exit", "leave Nono", _exit),
