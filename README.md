@@ -14,6 +14,7 @@ A terminal agent harness built from scratch in Python, with no framework.
 | `nono/command.py` | Running a shell command with a timeout, an output limit and its exit code |
 | `nono/permissions.py` | Permissions: allow, ask or deny, decided before a tool call runs |
 | `nono/prompt.py` | The system prompt, assembled from layers: identity, the project's `NONO.md`, the environment |
+| `nono/context.py` | Context management: a token estimate, trimming old tool results, compacting with a summary |
 | `nono/session.py` | Sessions: every message is saved to disk as it happens, and a session can be picked up again |
 | `nono/__main__.py` | The terminal entry point |
 | `tests/` | Offline tests that use a scripted fake model |
@@ -45,6 +46,10 @@ Tools that change things (writing a file, running a command) ask first. Nono sho
 A file named `NONO.md` in the directory Nono is started from holds the
 project's own instructions. Nono reads it at every start.
 
+When a conversation grows past the token budget, Nono removes old tool
+results and, if needed, replaces the older part with a summary. The budget
+is 100,000 tokens; set `NONO_CONTEXT_TOKENS` to change it.
+
 ## Test
 
 ```bash
@@ -54,6 +59,6 @@ pytest
 
 ## Next
 
-Context compaction, skills, memory and sub-agents, one
+Streaming, skills, memory and sub-agents, one
 at a time. The plan and its dates are in [ROADMAP.md](ROADMAP.md).
 2026/12/4

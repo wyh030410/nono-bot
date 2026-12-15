@@ -36,6 +36,11 @@ Observer = Callable[[str, dict[str, Any]], None]
 # (nono/session.py), so a crash loses nothing that was already said.
 Recorder = Callable[[dict[str, Any]], None]
 
+# A preparer is called with the conversation right before each model call and
+# may change it in place. Context management uses it to make room
+# (nono/context.py).
+Preparer = Callable[[list[dict[str, Any]]], None]
+
 LIMIT_NOTE = ("You have reached the step limit for this turn and cannot call any more tools. "
               "Answer now from what you already gathered, and say what is missing.")
 
@@ -50,7 +55,7 @@ class LoopResult:
 
 def run_loop(model: Model, messages: list[dict], tools: ToolRegistry,
              max_steps: int = 10, observer: Observer | None = None,
-             record: Recorder | None = None) -> LoopResult:
+             record: Recorder | None = None, prepare: Preparer | None = None) -> LoopResult:
     """Run one turn. `messages` is appended to in place: when the call
     returns, it is the full record of the turn."""
     notify = observer or (lambda kind, event: None)
@@ -67,6 +72,8 @@ def run_loop(model: Model, messages: list[dict], tools: ToolRegistry,
         result.steps = step
 
         # ---- reason: one model call with the whole conversation so far
+        if prepare is not None:
+            prepare(messages)
         completion = model.complete(messages, tools.schemas())
         notify("model", {"step": step, "text": completion.text,
                          "tool_calls": len(completion.tool_calls)})

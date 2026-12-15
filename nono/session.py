@@ -14,6 +14,15 @@ was read back from it, which is why a session can be picked up again later:
 
     python -m nono --continue
 
+When the conversation is compacted (nono/context.py), nothing is rewritten.
+One more line is appended:
+
+    {"time": "...", "compaction": {"message": {...the summary...}, "keep": 6}}
+
+It means: from here on, the conversation is the summary followed by the last
+6 messages before this line. Everything earlier is still in the file, for a
+person to read, but is no longer sent to the model.
+
 The system prompt is not saved. It is rebuilt at every start, so a change to
 the prompt reaches old sessions too.
 """
@@ -56,9 +65,16 @@ class Session:
 
     def append(self, message: dict) -> None:
         """Save one message as one line at the end of the file."""
+        self._write({"message": message})
+
+    def record_compaction(self, summary: dict, keep: int) -> None:
+        """Save the fact that the conversation was compacted: from here on it
+        is `summary` followed by the last `keep` messages before this line."""
+        self._write({"compaction": {"message": summary, "keep": keep}})
+
+    def _write(self, content: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        entry = {"time": datetime.now().astimezone().isoformat(timespec="seconds"),
-                 "message": message}
+        entry = {"time": datetime.now().astimezone().isoformat(timespec="seconds"), **content}
         line = json.dumps(entry, ensure_ascii=False) + "\n"
         if self._ends_mid_line():
             # The last write was cut short by a crash. Start a fresh line, or
@@ -89,9 +105,24 @@ class Session:
             except json.JSONDecodeError:
                 # A line cut short by a crash. Skip it and keep the rest.
                 continue
-            if isinstance(entry, dict) and isinstance(entry.get("message"), dict):
+            if not isinstance(entry, dict):
+                continue
+            if isinstance(entry.get("message"), dict):
                 messages.append(entry["message"])
+            elif isinstance(entry.get("compaction"), dict):
+                messages = apply_compaction(messages, entry["compaction"])
         return repair(messages)
+
+
+def apply_compaction(messages: list[dict], compaction: dict) -> list[dict]:
+    """Replay one compaction line: keep the last `keep` messages and put the
+    summary in front of them. The messages are repaired first, so the count
+    means the same thing it meant when the line was written."""
+    summary, keep = compaction.get("message"), compaction.get("keep")
+    if not isinstance(summary, dict) or not isinstance(keep, int) or keep < 0:
+        return messages   # an unreadable line changes nothing
+    messages = repair(messages)
+    return [summary, *(messages[-keep:] if keep else [])]
 
 
 def repair(messages: list[dict]) -> list[dict]:
