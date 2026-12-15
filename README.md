@@ -17,6 +17,7 @@ A terminal agent harness built from scratch in Python, with no framework.
 | `nono/context.py` | Context management: a token estimate, trimming old tool results, compacting with a summary |
 | `nono/commands.py` | Slash commands such as `/help`, `/clear` and `/compact` |
 | `nono/skills.py` | Skills: an index in the system prompt, the full text read on demand |
+| `nono/memory.py` | Memory: a few facts kept across sessions, saved only with the user's approval |
 | `nono/session.py` | Sessions: every message is saved to disk as it happens, and a session can be picked up again |
 | `nono/__main__.py` | The terminal entry point |
 | `tests/` | Offline tests that use a scripted fake model |
@@ -60,6 +61,9 @@ A skill is a folder with a `SKILL.md` file under `.nono/skills/`. Its
 description is always in the system prompt; its text is read when a task
 needs it.
 
+Nono can remember a fact for later sessions. It asks before it saves one,
+and `/memory` lists what it has kept under `.nono/memory/`.
+
 ## Test
 
 ```bash
@@ -69,6 +73,5 @@ pytest
 
 ## Next
 
-Memory and sub-agents, one
-at a time. The plan and its dates are in [ROADMAP.md](ROADMAP.md).
+Sub-agents, then tracing and evals. The plan and its dates are in [ROADMAP.md](ROADMAP.md).
 2026/12/4

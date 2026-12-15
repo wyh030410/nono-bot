@@ -15,8 +15,8 @@ The dates assume 30 to 60 minutes a day and can move.
 | 4 | Dec 15–16 | Project instructions (`NONO.md`) and system prompt assembly | The layers of a system prompt; why the stable part goes first | Done |
 | 5 | Dec 17–20 | Context management: token budget, trimming, compaction | The context window; summarizing without losing the task | Done |
 | 6 | Dec 21–23 | Streaming replies and slash commands | Server-sent events; showing text as it arrives | Done |
-| 7 | Dec 24–26 | Skills | An index in the prompt, the full text read on demand | In review |
-| 8 | Dec 27–29 | Memory | What should outlive a session, and what should not | |
+| 7 | Dec 24–26 | Skills | An index in the prompt, the full text read on demand | Done |
+| 8 | Dec 27–29 | Memory | What should outlive a session, and what should not | In review |
 | 9 | Dec 30–Jan 1 | Sub-agents | A fresh context for a sub-task that returns only its result | |
 | 10 | Jan 2–5 | Tracing and evals | Measuring whether the agent really finished the task | |
 
