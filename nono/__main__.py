@@ -15,9 +15,10 @@ from nono.loop import run_loop
 from nono.memory import MemoryStore, memory_tools
 from nono.model import Model, ModelError, OpenAICompatModel
 from nono.permissions import Asker, Permissions, describe_call
-from nono.prompt import IDENTITY, build_system_prompt
+from nono.prompt import IDENTITY, build_system_prompt, environment
 from nono.session import SESSIONS_DIR, Session, repair
 from nono.skills import Skill, find_skills, skill_tool, skills_index
+from nono.subagent import SUB_SYSTEM, delegate_tool
 from nono.tools import ToolRegistry, default_tools
 
 def open_session(resume: bool, directory: str | Path = SESSIONS_DIR) -> tuple[Session, list[dict], str]:
@@ -156,6 +157,13 @@ def print_piece(piece: str) -> None:
     print(piece, end="", flush=True)
 
 
+def show_sub_agent(kind: str, event: dict) -> None:
+    """Print a sub-agent's tool calls, indented under the delegate call that
+    started it, so its work can be watched even though it is not kept."""
+    if kind == "tool_start":
+        print(f"      · {event['tool']} {event['args']}")
+
+
 def context_budget() -> int:
     """The token budget, from NONO_CONTEXT_TOKENS when it holds a number."""
     try:
@@ -190,6 +198,9 @@ def main(argv: list[str] | None = None) -> int:
     memory = MemoryStore()
     for tool in memory_tools(memory):
         tools.register(tool)
+    tools.register(delegate_tool(
+        model, tools, system=f"{SUB_SYSTEM}\n\n# Environment\n\n{environment('.')}",
+        observer=show_sub_agent))
     # The memory index is read once, here. A fact saved during this session
     # is already in the conversation; it joins the prompt at the next start.
     system = build_system_prompt(".", skills=skills_index(skills), memory=memory.index())
