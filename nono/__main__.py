@@ -10,12 +10,14 @@ from pathlib import Path
 from nono import __version__
 from nono.loop import run_loop
 from nono.model import Model, ModelError, OpenAICompatModel
+from nono.permissions import Asker, Permissions, describe_call
 from nono.session import SESSIONS_DIR, Session, repair
 from nono.tools import ToolRegistry, default_tools
 
 SYSTEM = ("You are Nono, a coding assistant running in the user's terminal. "
           "When you need to know about the project, look at its files with your tools "
-          "instead of guessing. Keep answers short. Reply in the user's language.")
+          "instead of guessing. Tools that change files ask the user first; if a call "
+          "is denied, do not repeat it. Keep answers short. Reply in the user's language.")
 
 
 def open_session(resume: bool, directory: str | Path = SESSIONS_DIR) -> tuple[Session, list[dict], str]:
@@ -32,6 +34,25 @@ def open_session(resume: bool, directory: str | Path = SESSIONS_DIR) -> tuple[Se
     if resume:
         note = "No saved session here yet. " + note
     return session, [], note
+
+
+def terminal_asker(read: Callable[[str], str] = input,
+                   write: Callable[[str], None] = print) -> Asker:
+    """Build the function that asks the person about one tool call. Anything
+    other than a clear yes counts as no, and so does closing the terminal."""
+    answers = {"y": "yes", "yes": "yes", "a": "always", "always": "always"}
+
+    def ask(tool, args) -> str:
+        write(f"\nNono wants to run {tool.name}:")
+        for line in describe_call(args):
+            write("    " + line)
+        try:
+            answer = read("Allow? [y]es / [n]o / [a]lways for this exact call > ")
+        except (EOFError, KeyboardInterrupt):
+            return "no"
+        return answers.get(answer.strip().lower(), "no")
+
+    return ask
 
 
 def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict],
@@ -91,7 +112,8 @@ def main(argv: list[str] | None = None) -> int:
     session, history, note = open_session(args.resume)
     print("Nono is ready. Type exit to quit.")
     print(note)
-    return chat(model, default_tools("."), session, history)
+    tools = default_tools(".", Permissions(ask=terminal_asker()))
+    return chat(model, tools, session, history)
 
 
 if __name__ == "__main__":
