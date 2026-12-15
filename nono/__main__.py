@@ -11,14 +11,9 @@ from nono import __version__
 from nono.loop import run_loop
 from nono.model import Model, ModelError, OpenAICompatModel
 from nono.permissions import Asker, Permissions, describe_call
+from nono.prompt import IDENTITY, build_system_prompt
 from nono.session import SESSIONS_DIR, Session, repair
 from nono.tools import ToolRegistry, default_tools
-
-SYSTEM = ("You are Nono, a coding assistant running in the user's terminal. "
-          "When you need to know about the project, look at its files with your tools "
-          "instead of guessing. Tools that change files or run commands ask the user "
-          "first; if a call is denied, do not repeat it. Keep answers short. Reply in the user's language.")
-
 
 def open_session(resume: bool, directory: str | Path = SESSIONS_DIR) -> tuple[Session, list[dict], str]:
     """Choose the session to write to. When resuming, also load what it
@@ -56,10 +51,12 @@ def terminal_asker(read: Callable[[str], str] = input,
 
 
 def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict],
-         read: Callable[[str], str] = input, write: Callable[[str], None] = print) -> int:
+         read: Callable[[str], str] = input, write: Callable[[str], None] = print,
+         system: str = IDENTITY) -> int:
     """Talk until the user leaves. `read` and `write` are the keyboard and
-    the screen; tests replace them with scripted ones."""
-    messages = [{"role": "system", "content": SYSTEM}, *history]
+    the screen; tests replace them with scripted ones. `system` is the system
+    prompt, built once at the start (nono/prompt.py)."""
+    messages = [{"role": "system", "content": system}, *history]
 
     def show(kind: str, event: dict) -> None:
         """Print what the loop is doing, so it can be watched."""
@@ -113,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     print("Nono is ready. Type exit to quit.")
     print(note)
     tools = default_tools(".", Permissions(ask=terminal_asker()))
-    return chat(model, tools, session, history)
+    return chat(model, tools, session, history, system=build_system_prompt("."))
 
 
 if __name__ == "__main__":

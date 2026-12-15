@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from nono import __version__
-from nono.__main__ import SYSTEM, chat, main, open_session
+from nono.__main__ import chat, main, open_session
 from nono.model import Completion, ModelError, ToolCall
+from nono.prompt import IDENTITY
 from nono.session import INTERRUPTED, Session
 from nono.tools import Tool, ToolRegistry
 
@@ -91,11 +92,18 @@ def test_chat_resumed_history_reaches_the_model_after_the_system_prompt(tmp_path
     chat(model, echo_registry(), session, history, read=keyboard("what is my name?"),
          write=lambda line: None)
     sent = model.calls[0]
-    assert sent[0] == {"role": "system", "content": SYSTEM}
+    assert sent[0] == {"role": "system", "content": IDENTITY}
     assert sent[1:3] == history
     assert sent[3] == {"role": "user", "content": "what is my name?"}
     # The system prompt is rebuilt at every start and never written to the file.
     assert all(m["role"] != "system" for m in session.load())
+
+
+def test_chat_sends_the_system_prompt_it_was_given(tmp_path):
+    model = ScriptedModel([Completion(text="ok")])
+    chat(model, echo_registry(), Session(tmp_path / "s.jsonl"), [], read=keyboard("hi"),
+         write=lambda line: None, system="custom prompt")
+    assert model.calls[0][0] == {"role": "system", "content": "custom prompt"}
 
 
 def test_chat_keeps_going_after_a_model_error(tmp_path):
