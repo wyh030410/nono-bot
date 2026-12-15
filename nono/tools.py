@@ -13,16 +13,28 @@ ToolRegistry is where tools are registered. The loop asks it two questions:
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import fnmatch
+import os
+import re
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from nono.command import DEFAULT_TIMEOUT, run_command
 from nono.permissions import Permissions
 
 # A very long result would flood the context. A blunt cut for now; finer
 # context management comes later.
 MAX_OUTPUT_CHARS = 20_000
+
+# Search tools do not look inside these folders: they hold no source, and
+# some of them are huge.
+SKIP_DIRS = {".git", ".nono", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
+MAX_MATCHES = 100        # lines returned by grep
+MAX_PATHS = 200          # paths returned by glob
+MAX_SEARCH_BYTES = 1_000_000
+MAX_LINE_CHARS = 300
 
 
 @dataclass
@@ -79,7 +91,7 @@ class ToolRegistry:
         return output
 
 
-# ---- The built-in file tools. The two that change files are marked with
+# ---- The built-in tools. The ones that change things are marked with
 # changes=True, so the permission system asks before they run.
 
 def _inside(root: Path, path: str) -> Path:
@@ -88,6 +100,18 @@ def _inside(root: Path, path: str) -> Path:
     if target != root and root not in target.parents:
         raise ValueError(f"{path} is outside the working directory")
     return target
+
+
+def _walk(start: Path) -> Iterator[Path]:
+    """Every file under a folder (or the file itself), in a stable order,
+    without entering the folders in SKIP_DIRS."""
+    if start.is_file():
+        yield start
+        return
+    for folder, dirs, files in os.walk(start):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        for name in sorted(files):
+            yield Path(folder) / name
 
 
 def default_tools(root: str | Path = ".", permissions: Permissions | None = None) -> ToolRegistry:
@@ -130,6 +154,46 @@ def default_tools(root: str | Path = ".", permissions: Permissions | None = None
         target.write_bytes(text.encode("utf-8"))
         return f"Edited {path}."
 
+    def grep(pattern: str, path: str = ".", include: str = "") -> str:
+        try:
+            regex = re.compile(pattern)
+        except re.error as exc:
+            raise ValueError(f"{pattern!r} is not a valid regular expression: {exc}") from exc
+        matches: list[str] = []
+        for file in _walk(_inside(root, path)):
+            if include and not fnmatch.fnmatch(file.name, include):
+                continue
+            try:
+                if file.stat().st_size > MAX_SEARCH_BYTES:
+                    continue
+                lines = file.read_text(encoding="utf-8").splitlines()
+            except (OSError, UnicodeDecodeError):
+                continue   # unreadable or not text: nothing to search
+            name = file.relative_to(root).as_posix()
+            for number, line in enumerate(lines, start=1):
+                if regex.search(line):
+                    if len(matches) == MAX_MATCHES:
+                        matches.append(f"[Stopped after {MAX_MATCHES} matches; "
+                                       "narrow the pattern or the path.]")
+                        return "\n".join(matches)
+                    matches.append(f"{name}:{number}: {line.strip()[:MAX_LINE_CHARS]}")
+        return "\n".join(matches) or "No matches."
+
+    def glob(pattern: str) -> str:
+        found: list[str] = []
+        for match in sorted(root.glob(pattern)):
+            relative = match.resolve()
+            if root not in relative.parents or SKIP_DIRS & set(match.relative_to(root).parts):
+                continue
+            found.append(match.relative_to(root).as_posix() + ("/" if match.is_dir() else ""))
+        if len(found) > MAX_PATHS:
+            found = found[:MAX_PATHS] + [f"[{len(found)} paths match; only the first "
+                                         f"{MAX_PATHS} are shown.]"]
+        return "\n".join(found) or "No paths match."
+
+    def command(command: str, timeout: float = DEFAULT_TIMEOUT) -> str:
+        return run_command(command, root, timeout)
+
     registry = ToolRegistry(permissions)
     registry.register(Tool(
         name="read_file",
@@ -168,6 +232,40 @@ def default_tools(root: str | Path = ".", permissions: Permissions | None = None
                                    "new": {"type": "string", "description": "The text to put in its place"}},
                     "required": ["path", "old", "new"]},
         fn=edit_file,
+        changes=True,
+    ))
+    registry.register(Tool(
+        name="grep",
+        description="Search file contents with a regular expression. Returns matching "
+                    "lines as path:line: text.",
+        parameters={"type": "object",
+                    "properties": {"pattern": {"type": "string", "description": "A Python regular expression"},
+                                   "path": {"type": "string",
+                                            "description": "A file or folder to search; defaults to everything"},
+                                   "include": {"type": "string",
+                                               "description": "Only search files whose name matches, e.g. *.py"}},
+                    "required": ["pattern"]},
+        fn=grep,
+    ))
+    registry.register(Tool(
+        name="glob",
+        description="Find files by name pattern, e.g. **/*.py or tests/test_*.py.",
+        parameters={"type": "object",
+                    "properties": {"pattern": {"type": "string", "description": "A relative glob pattern"}},
+                    "required": ["pattern"]},
+        fn=glob,
+    ))
+    registry.register(Tool(
+        name="run_command",
+        description="Run one shell command in the working directory and return its exit code "
+                    "and output. It cannot be typed into while it runs, so never start "
+                    "anything interactive or anything that does not end by itself.",
+        parameters={"type": "object",
+                    "properties": {"command": {"type": "string", "description": "The command line"},
+                                   "timeout": {"type": "number",
+                                               "description": f"Seconds to wait; defaults to {DEFAULT_TIMEOUT}"}},
+                    "required": ["command"]},
+        fn=command,
         changes=True,
     ))
     return registry

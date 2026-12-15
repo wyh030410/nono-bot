@@ -10,7 +10,8 @@ A terminal agent harness built from scratch in Python, with no framework.
 |---|---|
 | `nono/loop.py` | The loop: reason, act, observe, and repeat until the model stops calling tools or the step limit is reached |
 | `nono/model.py` | The model interface, and an OpenAI-compatible implementation that uses only the standard library |
-| `nono/tools.py` | The tool registry and the file tools: `read_file`, `list_dir`, `write_file`, `edit_file` |
+| `nono/tools.py` | The tool registry and the built-in tools: `read_file`, `list_dir`, `write_file`, `edit_file`, `grep`, `glob`, `run_command` |
+| `nono/command.py` | Running a shell command with a timeout, an output limit and its exit code |
 | `nono/permissions.py` | Permissions: allow, ask or deny, decided before a tool call runs |
 | `nono/session.py` | Sessions: every message is saved to disk as it happens, and a session can be picked up again |
 | `nono/__main__.py` | The terminal entry point |
@@ -37,7 +38,7 @@ started from. To pick up the most recent one where it stopped:
 python -m nono --continue
 ```
 
-Tools that change files ask first. Nono shows the exact call and waits for
+Tools that change things (writing a file, running a command) ask first. Nono shows the exact call and waits for
 `y` (yes), `n` (no) or `a` (always, for that exact call until Nono exits).
 
 ## Test
@@ -49,6 +50,6 @@ pytest
 
 ## Next
 
-Running commands, context compaction, skills, memory and sub-agents, one at
-a time. The plan and its dates are in [ROADMAP.md](ROADMAP.md).
+Project instructions, context compaction, skills, memory and sub-agents, one
+at a time. The plan and its dates are in [ROADMAP.md](ROADMAP.md).
 2026/12/4
