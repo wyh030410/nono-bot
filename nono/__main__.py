@@ -9,6 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from nono import __version__
+from nono.commands import ChatState, dispatch, is_command
 from nono.context import DEFAULT_BUDGET, ContextManager
 from nono.loop import run_loop
 from nono.model import Model, ModelError, OpenAICompatModel
@@ -54,12 +55,35 @@ def terminal_asker(read: Callable[[str], str] = input,
 
 def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict],
          read: Callable[[str], str] = input, write: Callable[[str], None] = print,
-         system: str = IDENTITY, context: ContextManager | None = None) -> int:
+         system: str = IDENTITY, context: ContextManager | None = None,
+         stream: Callable[[str], None] | None = None) -> int:
     """Talk until the user leaves. `read` and `write` are the keyboard and
     the screen; tests replace them with scripted ones. `system` is the system
     prompt, built once at the start (nono/prompt.py). `context` keeps the
-    conversation inside the model's window (nono/context.py)."""
-    messages = [{"role": "system", "content": system}, *history]
+    conversation inside the model's window (nono/context.py). `stream` prints
+    a piece of text without ending the line; with it, replies are shown as
+    they arrive."""
+    state = ChatState(model=model, tools=tools, session=session,
+                      messages=[{"role": "system", "content": system}, *history],
+                      write=write, context=context)
+    messages = state.messages
+    # Streaming display: `line_open` is True while a reply is being printed
+    # piece by piece. `shown_live` says whether the latest reply was.
+    line_open = shown_live = False
+
+    def show_piece(piece: str) -> None:
+        nonlocal line_open
+        if not line_open:
+            stream("\nnono> ")
+            line_open = True
+        stream(piece)
+
+    def end_line() -> None:
+        nonlocal line_open, shown_live
+        shown_live = line_open
+        if line_open:
+            stream("\n")
+            line_open = False
 
     def make_room(conversation: list[dict]) -> None:
         """Called before every model call."""
@@ -70,17 +94,19 @@ def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict
             return
         if change.kind == "compacted":
             # Saved as one more line, so resuming gives this same conversation.
-            session.record_compaction(change.summary, change.kept)
+            state.session.record_compaction(change.summary, change.kept)
             write("  · the conversation was long, so its older part was summarized")
         else:
             write("  · old tool results were removed to make room")
 
     def show(kind: str, event: dict) -> None:
         """Print what the loop is doing, so it can be watched."""
-        if kind == "tool_start":
+        if kind == "model":
+            end_line()      # one model reply is complete
+        elif kind == "tool_start":
             write(f"  · {event['tool']} {event['args']}")
 
-    while True:
+    while not state.done:
         try:
             text = read("\nyou> ").strip()
         except (EOFError, KeyboardInterrupt):
@@ -90,24 +116,40 @@ def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict
             continue
         if text in ("exit", "quit"):
             return 0
+        if is_command(text):
+            dispatch(state, text)
+            continue
         message = {"role": "user", "content": text}
         messages.append(message)
-        session.append(message)
+        state.session.append(message)
         try:
-            result = run_loop(model, messages, tools, observer=show, record=session.append,
-                              prepare=make_room)
+            result = run_loop(model, messages, tools, observer=show,
+                              # A lambda, not the method: /clear replaces the session.
+                              record=lambda new: state.session.append(new),
+                              prepare=make_room,
+                              on_text=show_piece if stream is not None else None)
         except ModelError as exc:
             # The message stays where it is: the session file is append-only,
             # and the model will see it together with whatever is sent next.
+            end_line()
             write(f"Error: {exc}")
             continue
         except KeyboardInterrupt:
             # Ctrl-C in the middle of a turn can leave a tool call without a
             # result. Close it, so the next request is still valid.
+            end_line()
             messages[:] = repair(messages)
             write("\nInterrupted. The conversation so far is kept.")
             continue
-        write(f"\nnono> {result.reply}")
+        if not shown_live:
+            write(f"\nnono> {result.reply}")
+    return 0
+
+
+def print_piece(piece: str) -> None:
+    """Print without ending the line, and at once: output is normally held
+    back until a line is complete, which would defeat streaming."""
+    print(piece, end="", flush=True)
 
 
 def context_budget() -> int:
@@ -123,6 +165,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="store_true", help="print the version and exit")
     parser.add_argument("-c", "--continue", dest="resume", action="store_true",
                         help="pick up the most recent session saved in this directory")
+    parser.add_argument("--no-stream", action="store_true",
+                        help="wait for each reply to be complete before showing it")
     args = parser.parse_args(argv)
     if args.version:
         print(f"nono {__version__}")
@@ -133,11 +177,12 @@ def main(argv: list[str] | None = None) -> int:
         print(exc)
         return 1
     session, history, note = open_session(args.resume)
-    print("Nono is ready. Type exit to quit.")
+    print("Nono is ready. Type /help for commands, /exit to quit.")
     print(note)
     tools = default_tools(".", Permissions(ask=terminal_asker()))
     return chat(model, tools, session, history, system=build_system_prompt("."),
-                context=ContextManager(model, budget=context_budget()))
+                context=ContextManager(model, budget=context_budget()),
+                stream=None if args.no_stream else print_piece)
 
 
 if __name__ == "__main__":

@@ -9,12 +9,13 @@ A terminal agent harness built from scratch in Python, with no framework.
 | File | What it does |
 |---|---|
 | `nono/loop.py` | The loop: reason, act, observe, and repeat until the model stops calling tools or the step limit is reached |
-| `nono/model.py` | The model interface, and an OpenAI-compatible implementation that uses only the standard library |
+| `nono/model.py` | The model interface, and an OpenAI-compatible implementation with streaming that uses only the standard library |
 | `nono/tools.py` | The tool registry and the built-in tools: `read_file`, `list_dir`, `write_file`, `edit_file`, `grep`, `glob`, `run_command` |
 | `nono/command.py` | Running a shell command with a timeout, an output limit and its exit code |
 | `nono/permissions.py` | Permissions: allow, ask or deny, decided before a tool call runs |
 | `nono/prompt.py` | The system prompt, assembled from layers: identity, the project's `NONO.md`, the environment |
 | `nono/context.py` | Context management: a token estimate, trimming old tool results, compacting with a summary |
+| `nono/commands.py` | Slash commands such as `/help`, `/clear` and `/compact` |
 | `nono/session.py` | Sessions: every message is saved to disk as it happens, and a session can be picked up again |
 | `nono/__main__.py` | The terminal entry point |
 | `tests/` | Offline tests that use a scripted fake model |
@@ -50,6 +51,10 @@ When a conversation grows past the token budget, Nono removes old tool
 results and, if needed, replaces the older part with a summary. The budget
 is 100,000 tokens; set `NONO_CONTEXT_TOKENS` to change it.
 
+Replies are shown as they are written. `--no-stream` waits for each reply
+to be complete, for services that cannot stream. Inside Nono, `/help` lists
+the commands.
+
 ## Test
 
 ```bash
@@ -59,6 +64,6 @@ pytest
 
 ## Next
 
-Streaming, skills, memory and sub-agents, one
+Skills, memory and sub-agents, one
 at a time. The plan and its dates are in [ROADMAP.md](ROADMAP.md).
 2026/12/4
