@@ -1,5 +1,7 @@
 # nono-bot
 
+[![test](https://github.com/wyh030410/nono-bot/actions/workflows/test.yml/badge.svg)](https://github.com/wyh030410/nono-bot/actions/workflows/test.yml)
+
 **A coding agent for your terminal, built from scratch to learn how agent harnesses work.**
 
 Nono is a small terminal agent written in plain Python. It has no framework
@@ -15,6 +17,9 @@ sub-agents, tracing and evals.
   command shows the exact call and waits for your answer.
 - **The transcript is the source of truth.** Every message is appended to disk
   the moment it exists, so a crash or Ctrl-C loses nothing.
+- **Built for the bad day.** Busy services are retried, broken replies and
+  harness bugs cost one turn instead of the session, and CI runs every test
+  on Linux and Windows.
 - **Measured, not trusted.** Evals check the files and commands the agent left
   behind, not what it says it did.
 - **Built in stages.** Each feature arrived in its own pull request, with a
@@ -74,9 +79,9 @@ until Nono exits). Type `/help` to see what else the harness can do.
 | Part | In one line | Code | Lesson |
 |---|---|---|---|
 | **Loop** | reason, act, observe; at the step limit, one last answer without tools | [loop.py](nono/loop.py) | |
-| **Model** | one door to the LLM: an OpenAI-compatible client with streaming, in the standard library | [model.py](nono/model.py) | [06](docs/06-streaming-and-commands.md) |
+| **Model** | one door to the LLM: an OpenAI-compatible client with streaming and retries, in the standard library | [model.py](nono/model.py) | [06](docs/06-streaming-and-commands.md), [11](docs/11-hardening.md) |
 | **Sessions** | append-only JSON Lines on disk; `--continue` reads them back and repairs a cut-off turn | [session.py](nono/session.py) | [01](docs/01-sessions.md) |
-| **Tools** | `read_file`, `list_dir`, `write_file`, `edit_file`, `grep`, `glob`, `run_command` | [tools.py](nono/tools.py), [command.py](nono/command.py) | [03](docs/03-commands.md) |
+| **Tools** | `read_file` (a long file in parts), `list_dir`, `write_file`, `edit_file`, `grep`, `glob`, `run_command`; arguments checked before anything runs | [tools.py](nono/tools.py), [command.py](nono/command.py) | [03](docs/03-commands.md), [11](docs/11-hardening.md) |
 | **Permissions** | allow, ask or deny before every call; an approval covers one exact call | [permissions.py](nono/permissions.py) | [02](docs/02-permissions.md) |
 | **System prompt** | built from layers, the stable ones first: identity, `NONO.md`, skills, memory, environment | [prompt.py](nono/prompt.py) | [04](docs/04-system-prompt.md) |
 | **Context** | a token budget; old tool results trimmed first, then the older part summarized | [context.py](nono/context.py) | [05](docs/05-context.md) |
@@ -104,7 +109,7 @@ and stays out of git.
 ## Test and measure
 
 The tests run offline against a scripted fake model. They need no key and no
-network:
+network, and CI runs them on every pull request:
 
 ```bash
 pip install pytest

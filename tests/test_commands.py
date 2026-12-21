@@ -111,3 +111,11 @@ def test_compact_reports_a_model_error_and_keeps_the_conversation(tmp_path):
     model, shown, session = run_chat(tmp_path, script, "first", "second", "/compact", "third")
     assert "Error: HTTP 500" in shown
     assert [m["content"] for m in session.load()] == ["first", "one", "second", "two", "third", "three"]
+
+
+def test_compact_with_an_empty_summary_keeps_the_conversation(tmp_path):
+    script = [Completion(text="one"), Completion(text="two"), Completion(text=""),
+              Completion(text="three")]
+    model, shown, session = run_chat(tmp_path, script, "first", "second", "/compact", "third")
+    assert "Error: the summary came back empty, so the conversation was kept as it was" in shown
+    assert [m["content"] for m in session.load()] == ["first", "one", "second", "two", "third", "three"]

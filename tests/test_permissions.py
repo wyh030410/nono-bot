@@ -222,3 +222,9 @@ def test_the_default_file_tools_ask_before_writing(tmp_path):
     assert tools.execute("write_file", {"path": "a.txt", "content": "x"}).startswith("Denied")
     assert person.asked == [("write_file", {"path": "a.txt", "content": "x"})]
     assert not (tmp_path / "a.txt").exists()
+
+
+def test_a_call_is_summarized_on_one_line_for_the_running_display():
+    from nono.permissions import summarize_call
+    assert summarize_call({"path": "a.txt", "timeout": 5}) == "path='a.txt', timeout=5"
+    assert summarize_call({"command": "y" * 80}) == f"command={'y' * 60!r}... (80 characters)"

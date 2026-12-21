@@ -74,7 +74,7 @@ def test_tool_error_is_text_not_a_crash():
     result = run_loop(model, [{"role": "user", "content": "go"}], echo_registry())
     assert result.reply == "never mind"
     assert result.tool_calls[0]["output"].startswith("Error: there is no tool named")
-    assert result.tool_calls[1]["output"].startswith("Error: echo failed")
+    assert result.tool_calls[1]["output"].startswith("Error: echo has no argument named wrong")
 
 
 def test_step_limit_asks_once_more_without_tools():

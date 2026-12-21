@@ -149,3 +149,23 @@ def test_chat_ctrl_c_during_a_tool_closes_the_open_call(tmp_path):
     assert {"role": "tool", "tool_call_id": "c1", "content": INTERRUPTED} in sent
     # ...and reading the file back gives that same conversation.
     assert session.load() == sent[1:] + [{"role": "assistant", "content": "ok"}]
+
+
+def test_chat_survives_a_bug_inside_the_harness(tmp_path):
+    session = Session(tmp_path / "s.jsonl")
+    model = ScriptedModel([RuntimeError("a bug"), Completion(text="back")])
+    shown: list[str] = []
+    chat(model, echo_registry(), session, [], read=keyboard("one", "two"), write=shown.append)
+    assert any("Error: something went wrong inside Nono (RuntimeError: a bug)" in line
+               for line in shown)
+    assert "\nnono> back" in shown
+
+
+def test_a_long_argument_is_shown_on_one_short_line(tmp_path):
+    session = Session(tmp_path / "s.jsonl")
+    long_text = "first line\n" + "x" * 5000
+    model = ScriptedModel([Completion(tool_calls=[ToolCall("c1", "echo", {"text": long_text})]),
+                           Completion(text="done")])
+    shown: list[str] = []
+    chat(model, echo_registry(), session, [], read=keyboard("go"), write=shown.append)
+    assert "  · echo text='first line'... (5011 characters)" in shown

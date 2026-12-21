@@ -25,7 +25,7 @@ it cannot ask the user, and it cannot start sub-agents of its own.
 
 from __future__ import annotations
 
-from nono.loop import Observer, run_loop
+from nono.loop import Observer, Preparer, run_loop
 from nono.model import Model
 from nono.tools import Tool, ToolRegistry
 
@@ -44,9 +44,12 @@ TOOL_NAME = "delegate"
 
 
 def delegate_tool(model: Model, tools: ToolRegistry, system: str = SUB_SYSTEM,
-                  max_steps: int = SUB_MAX_STEPS, observer: Observer | None = None) -> Tool:
+                  max_steps: int = SUB_MAX_STEPS, observer: Observer | None = None,
+                  prepare: Preparer | None = None) -> Tool:
     """Build the tool that runs a sub-agent. `tools` is the main agent's
-    registry; the sub-agent gets the read-only part of it."""
+    registry; the sub-agent gets the read-only part of it. `prepare` keeps
+    the sub-agent's own conversation inside the window (nono/context.py):
+    fifteen steps of reading can fill it as surely as a long chat."""
 
     def delegate(task: str) -> str:
         # A new list: this is the whole of the sub-agent's context. Nothing
@@ -54,7 +57,7 @@ def delegate_tool(model: Model, tools: ToolRegistry, system: str = SUB_SYSTEM,
         messages = [{"role": "system", "content": system},
                     {"role": "user", "content": task}]
         result = run_loop(model, messages, tools.read_only(exclude={TOOL_NAME}),
-                          max_steps=max_steps, observer=observer)
+                          max_steps=max_steps, observer=observer, prepare=prepare)
         # Only the final reply leaves. `messages` is dropped when this returns.
         return result.reply.strip() or "The sub-agent finished without a reply."
 

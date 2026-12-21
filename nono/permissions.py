@@ -97,3 +97,19 @@ def describe_call(args: dict[str, Any], max_lines: int = 12, max_chars: int = 60
         if cut:
             lines.append(f"  | ... ({len(text)} characters in total)")
     return lines
+
+
+def summarize_call(args: Any, width: int = 60) -> str:
+    """A call's arguments on one short line, for the running display. The
+    full call is shown by describe_call when the person is asked about it."""
+    if not isinstance(args, dict):
+        return str(args)[:width]
+    parts = []
+    for key, value in args.items():
+        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+        first = text.split("\n", 1)[0]
+        if len(first) > width or first != text:
+            parts.append(f"{key}={first[:width]!r}... ({len(text)} characters)")
+        else:
+            parts.append(f"{key}={text!r}" if isinstance(value, str) else f"{key}={text}")
+    return ", ".join(parts)

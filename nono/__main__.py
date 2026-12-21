@@ -14,7 +14,7 @@ from nono.context import DEFAULT_BUDGET, ContextManager
 from nono.loop import Observer, run_loop
 from nono.memory import MemoryStore, memory_tools
 from nono.model import Model, ModelError, OpenAICompatModel
-from nono.permissions import Asker, Permissions, describe_call
+from nono.permissions import Asker, Permissions, describe_call, summarize_call
 from nono.prompt import IDENTITY, build_system_prompt, environment
 from nono.session import SESSIONS_DIR, Session, repair
 from nono.skills import Skill, find_skills, skill_tool, skills_index
@@ -114,7 +114,7 @@ def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict
         if kind == "model":
             end_line()      # one model reply is complete
         elif kind == "tool_start":
-            write(f"  · {event['tool']} {event['args']}")
+            write(f"  · {event['tool']} {summarize_call(event['args'])}")
 
     while not state.done:
         try:
@@ -153,8 +153,16 @@ def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict
             messages[:] = repair(messages)
             write("\nInterrupted. The conversation so far is kept.")
             continue
+        except Exception as exc:
+            # A bug in the harness should cost one turn, not the session:
+            # everything said so far is already on disk.
+            end_line()
+            messages[:] = repair(messages)
+            write(f"\nError: something went wrong inside Nono ({type(exc).__name__}: {exc}). "
+                  "The conversation so far is kept.")
+            continue
         if not shown_live:
-            write(f"\nnono> {result.reply}")
+            write(f"\nnono> {result.reply.strip() or '(no reply)'}")
     return 0
 
 
@@ -168,7 +176,7 @@ def show_sub_agent(kind: str, event: dict) -> None:
     """Print a sub-agent's tool calls, indented under the delegate call that
     started it, so its work can be watched even though it is not kept."""
     if kind == "tool_start":
-        print(f"      · {event['tool']} {event['args']}")
+        print(f"      · {event['tool']} {summarize_call(event['args'])}")
 
 
 def context_budget() -> int:
@@ -217,9 +225,12 @@ def main(argv: list[str] | None = None) -> int:
         if sub_trace is not None:
             sub_trace(kind, event)
 
+    # The sub-agent gets a context manager of its own: its conversation is
+    # separate, and so is the decision when to make room in it.
     tools.register(delegate_tool(
         model, tools, system=f"{SUB_SYSTEM}\n\n# Environment\n\n{environment('.')}",
-        observer=watch_sub_agent))
+        observer=watch_sub_agent,
+        prepare=ContextManager(model, budget=context_budget()).fit))
     # The memory index is read once, here. A fact saved during this session
     # is already in the conversation; it joins the prompt at the next start.
     system = build_system_prompt(".", skills=skills_index(skills), memory=memory.index())

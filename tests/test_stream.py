@@ -148,4 +148,4 @@ def test_without_streaming_the_reply_is_shown_when_complete(tmp_path):
 
 def test_a_reply_without_text_still_shows_a_line(tmp_path):
     screen, _ = run_chat(tmp_path, StreamingModel([Completion(text="")]), "hi")
-    assert "nono> \n" in screen
+    assert "nono> (no reply)\n" in screen
