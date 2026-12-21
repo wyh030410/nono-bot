@@ -65,6 +65,11 @@ class Model(Protocol):
                  on_text: TextHandler | None = None) -> Completion: ...
 
 
+# The key under which a tool call's arguments are kept when they are not
+# valid JSON. The tool layer sees it and tells the model (nono/tools.py).
+RAW_ARGUMENTS = "_raw_arguments"
+
+
 class ModelError(RuntimeError):
     """The model service refused the request, or could not be reached."""
 
@@ -188,6 +193,6 @@ def parse_completion(payload: dict) -> Completion:
             # A model sometimes writes invalid JSON. Do not crash here: hand the
             # raw text to the tool layer, so the model reads the error in the
             # tool result and corrects itself.
-            args = {"_raw_arguments": function.get("arguments")}
+            args = {RAW_ARGUMENTS: function.get("arguments")}
         calls.append(ToolCall(id=raw.get("id", ""), name=function.get("name", ""), args=args))
     return Completion(text=message.get("content") or "", tool_calls=calls)

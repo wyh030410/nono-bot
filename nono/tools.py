@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from nono.command import DEFAULT_TIMEOUT, run_command
+from nono.model import RAW_ARGUMENTS
 from nono.permissions import Permissions
 
 # A very long result would flood the context. A blunt cut for now; finer
@@ -84,6 +85,11 @@ class ToolRegistry:
         tool = self._tools.get(name)
         if tool is None:
             return f"Error: there is no tool named {name}"
+        # Arguments are checked before anything else, so the person is never
+        # asked to approve a call that could not run anyway.
+        problem = check_args(tool, args)
+        if problem is not None:
+            return f"Error: {problem}"
         # The one gate every call passes through. A refusal is handed to the
         # model as the result, like any other failure.
         refusal = self.permissions.check(tool, args)
@@ -98,6 +104,29 @@ class ToolRegistry:
                       + f"\n\n[The result is {len(output)} characters long; "
                         f"only the first {MAX_OUTPUT_CHARS} are shown.]")
         return output
+
+
+def check_args(tool: Tool, args: Any) -> str | None:
+    """Check a call's arguments against the tool's schema: an object, every
+    required name present, no unknown names. Returns None when they fit, or
+    one line the model can act on. Types are not checked; the tool itself
+    reports a value it cannot use."""
+    if isinstance(args, dict) and RAW_ARGUMENTS in args:
+        return (f"the arguments for {tool.name} were not valid JSON, so the call did not run. "
+                f"They were: {str(args[RAW_ARGUMENTS])[:200]}")
+    if not isinstance(args, dict):
+        return (f"the arguments for {tool.name} must be a JSON object with named values, "
+                f"not {type(args).__name__}")
+    # A schema without "properties" accepts any names, as in JSON Schema.
+    known = tool.parameters.get("properties")
+    missing = [key for key in tool.parameters.get("required") or [] if key not in args]
+    unknown = [key for key in args if known is not None and key not in known]
+    if missing:
+        return f"{tool.name} needs {', '.join(missing)}; the call did not run"
+    if unknown:
+        return (f"{tool.name} has no argument named {', '.join(unknown)}; "
+                f"its arguments are: {', '.join(known or []) or 'none'}")
+    return None
 
 
 # ---- The built-in tools. The ones that change things are marked with
