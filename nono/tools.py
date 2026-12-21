@@ -65,6 +65,15 @@ class ToolRegistry:
     def schemas(self) -> list[dict[str, Any]]:
         return [tool.schema() for tool in self._tools.values()]
 
+    def read_only(self, exclude: set[str] | frozenset[str] = frozenset()) -> ToolRegistry:
+        """A new registry with only the tools that change nothing, minus the
+        named ones. Sub-agents work with this (nono/subagent.py)."""
+        subset = ToolRegistry(self.permissions)
+        for tool in self._tools.values():
+            if not tool.changes and tool.name not in exclude:
+                subset.register(tool)
+        return subset
+
     def get(self, name: str) -> Tool | None:
         return self._tools.get(name)
 
