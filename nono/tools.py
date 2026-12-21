@@ -25,9 +25,11 @@ from nono.command import DEFAULT_TIMEOUT, run_command
 from nono.model import RAW_ARGUMENTS
 from nono.permissions import Permissions
 
-# A very long result would flood the context. A blunt cut for now; finer
-# context management comes later.
+# A very long result would flood the context. Every result is cut at this
+# length; read_file stops a little earlier, at a line break, and says how to
+# read on (nono/context.py removes old results later on).
 MAX_OUTPUT_CHARS = 20_000
+READ_MAX_CHARS = MAX_OUTPUT_CHARS - 200
 
 # Search tools do not look inside these folders: they hold no source, and
 # some of them are huge.
@@ -155,8 +157,34 @@ def _walk(start: Path) -> Iterator[Path]:
 def default_tools(root: str | Path = ".", permissions: Permissions | None = None) -> ToolRegistry:
     root = Path(root).resolve()
 
-    def read_file(path: str) -> str:
-        return _inside(root, path).read_text(encoding="utf-8")
+    def read_file(path: str, offset: int = 1, limit: int = 0) -> str:
+        try:
+            text = _inside(root, path).read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            raise ValueError(f"{path} is not a UTF-8 text file") from None
+        lines = text.splitlines(keepends=True)
+        offset, limit = int(offset), int(limit)
+        if offset < 1 or (lines and offset > len(lines)):
+            raise ValueError(f"offset must be between 1 and {max(1, len(lines))}; "
+                             f"{path} has {len(lines)} lines")
+        wanted = lines[offset - 1:offset - 1 + limit] if limit > 0 else lines[offset - 1:]
+        # Take whole lines while they fit, so a long file is never cut mid-line
+        # and the model always knows where to go on from.
+        shown: list[str] = []
+        size = 0
+        for line in wanted:
+            if shown and size + len(line) > READ_MAX_CHARS:
+                break
+            shown.append(line)
+            size += len(line)
+        last = offset - 1 + len(shown)
+        if offset == 1 and last == len(lines):
+            return text            # the whole file, exactly as it is
+        note = f"[Lines {offset}-{last} of {len(lines)}."
+        if last < len(lines):
+            note += f" Call read_file with offset={last + 1} to read on."
+        body = "".join(shown)
+        return f"{body}{'' if body.endswith(chr(10)) else chr(10)}{note}]"
 
     def list_dir(path: str = ".") -> str:
         entries = sorted(_inside(root, path).iterdir(), key=lambda p: (p.is_file(), p.name))
@@ -235,9 +263,15 @@ def default_tools(root: str | Path = ".", permissions: Permissions | None = None
     registry = ToolRegistry(permissions)
     registry.register(Tool(
         name="read_file",
-        description="Read the whole content of one text file in the working directory.",
+        description="Read one text file in the working directory. A long file comes in parts: "
+                    "the result then says which lines it holds and where to go on from.",
         parameters={"type": "object",
-                    "properties": {"path": {"type": "string", "description": "A relative path"}},
+                    "properties": {"path": {"type": "string", "description": "A relative path"},
+                                   "offset": {"type": "integer",
+                                              "description": "The first line to read, counting from 1"},
+                                   "limit": {"type": "integer",
+                                             "description": "How many lines to read; "
+                                                            "defaults to as many as fit"}},
                     "required": ["path"]},
         fn=read_file,
     ))
