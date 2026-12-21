@@ -133,3 +133,10 @@ def test_a_stream_that_drops_after_text_was_shown_is_not_tried_again(network):
         model.complete([], [], on_text=pieces.append)
     assert pieces == ["hel"]       # shown once, never repeated
     assert waits == []
+
+
+def test_a_reply_that_takes_too_long_is_reported_and_not_tried_again(network):
+    model, waits = network(TimeoutError("timed out"), FakeResponse(REPLY))
+    with pytest.raises(ModelError, match="did not answer within 120 seconds"):
+        model.complete([], [])
+    assert waits == []

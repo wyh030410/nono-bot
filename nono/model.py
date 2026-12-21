@@ -178,8 +178,12 @@ class OpenAICompatModel:
             if exc.code in RETRY_STATUSES:
                 raise RetryableError(message, wait=retry_after(exc.headers)) from exc
             raise ModelError(message) from exc
-        except (urllib.error.URLError, TimeoutError, ConnectionError,
-                http.client.HTTPException) as exc:
+        except TimeoutError as exc:
+            # Not retried: a model that took this long once will likely take
+            # this long again, and each try would cost the person the full wait.
+            raise ModelError(f"The model service did not answer within "
+                             f"{self.timeout:g} seconds") from exc
+        except (urllib.error.URLError, ConnectionError, http.client.HTTPException) as exc:
             # HTTPException covers a reply cut off halfway (IncompleteRead).
             raise RetryableError(f"Could not reach the model service: {exc!r}") from exc
         try:
