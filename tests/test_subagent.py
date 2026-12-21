@@ -131,3 +131,18 @@ def test_read_only_keeps_the_tools_that_change_nothing():
         registry.register(Tool(name=name, description="", parameters={}, fn=lambda: "", changes=changes))
     names = [schema["function"]["name"] for schema in registry.read_only(exclude={"other"}).schemas()]
     assert names == ["look"]
+
+
+def test_the_sub_agent_makes_room_in_its_own_conversation_only(tmp_path):
+    (tmp_path / "notes.txt").write_text("plum\n", encoding="utf-8")
+    model = ScriptedModel(delegating_script(
+        Completion(tool_calls=[ToolCall("s1", "read_file", {"path": "notes.txt"})]),
+        Completion(text="plum")))
+    prepared: list[list[str]] = []
+    tools = tools_with_delegate(
+        tmp_path, model, prepare=lambda conversation: prepared.append(
+            [m["role"] for m in conversation]))
+    run_loop(model, [{"role": "user", "content": "find the word"}], tools)
+    # Called before each of the sub-agent's two model calls, with the
+    # sub-agent's conversation, never the main one.
+    assert prepared == [["system", "user"], ["system", "user", "assistant", "tool"]]

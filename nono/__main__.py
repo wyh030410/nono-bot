@@ -225,9 +225,12 @@ def main(argv: list[str] | None = None) -> int:
         if sub_trace is not None:
             sub_trace(kind, event)
 
+    # The sub-agent gets a context manager of its own: its conversation is
+    # separate, and so is the decision when to make room in it.
     tools.register(delegate_tool(
         model, tools, system=f"{SUB_SYSTEM}\n\n# Environment\n\n{environment('.')}",
-        observer=watch_sub_agent))
+        observer=watch_sub_agent,
+        prepare=ContextManager(model, budget=context_budget()).fit))
     # The memory index is read once, here. A fact saved during this session
     # is already in the conversation; it joins the prompt at the next start.
     system = build_system_prompt(".", skills=skills_index(skills), memory=memory.index())
