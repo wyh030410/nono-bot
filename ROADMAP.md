@@ -9,12 +9,12 @@ The dates assume 30 to 60 minutes a day and can move.
 | # | Dates | Feature added to Nono | Concept to learn | Status |
 |---|---|---|---|---|
 | 0 | Dec 3 | Minimal loop, model interface, tool registry | The agent loop: reason, act, observe | Done |
-| 1 | Dec 5–7 | Sessions saved to disk, `--continue` | Append-only logs, JSON Lines, the transcript as the source of truth | In review |
-| 2 | Dec 8–11 | Permissions, `write_file`, `edit_file` | Allow, ask or deny; an approval covers one exact call | |
-| 3 | Dec 12–14 | `run_command`, `grep`, `glob` | Subprocesses, timeouts, exit codes, output limits | |
-| 4 | Dec 15–16 | Project instructions (`NONO.md`) and system prompt assembly | The layers of a system prompt; why the stable part goes first | |
-| 5 | Dec 17–20 | Context management: token budget, trimming, compaction | The context window; summarizing without losing the task | |
-| 6 | Dec 21–23 | Streaming replies and slash commands | Server-sent events; showing text as it arrives | |
+| 1 | Dec 5–7 | Sessions saved to disk, `--continue` | Append-only logs, JSON Lines, the transcript as the source of truth | Done |
+| 2 | Dec 8–11 | Permissions, `write_file`, `edit_file` | Allow, ask or deny; an approval covers one exact call | Done |
+| 3 | Dec 12–14 | `run_command`, `grep`, `glob` | Subprocesses, timeouts, exit codes, output limits | Done |
+| 4 | Dec 15–16 | Project instructions (`NONO.md`) and system prompt assembly | The layers of a system prompt; why the stable part goes first | Done |
+| 5 | Dec 17–20 | Context management: token budget, trimming, compaction | The context window; summarizing without losing the task | Done |
+| 6 | Dec 21–23 | Streaming replies and slash commands | Server-sent events; showing text as it arrives | In review |
 | 7 | Dec 24–26 | Skills | An index in the prompt, the full text read on demand | |
 | 8 | Dec 27–29 | Memory | What should outlive a session, and what should not | |
 | 9 | Dec 30–Jan 1 | Sub-agents | A fresh context for a sub-task that returns only its result | |

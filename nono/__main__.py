@@ -3,20 +3,20 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
 from nono import __version__
+from nono.commands import ChatState, dispatch, is_command
+from nono.context import DEFAULT_BUDGET, ContextManager
 from nono.loop import run_loop
 from nono.model import Model, ModelError, OpenAICompatModel
+from nono.permissions import Asker, Permissions, describe_call
+from nono.prompt import IDENTITY, build_system_prompt
 from nono.session import SESSIONS_DIR, Session, repair
 from nono.tools import ToolRegistry, default_tools
-
-SYSTEM = ("You are Nono, a coding assistant running in the user's terminal. "
-          "When you need to know about the project, look at its files with your tools "
-          "instead of guessing. Keep answers short. Reply in the user's language.")
-
 
 def open_session(resume: bool, directory: str | Path = SESSIONS_DIR) -> tuple[Session, list[dict], str]:
     """Choose the session to write to. When resuming, also load what it
@@ -34,18 +34,79 @@ def open_session(resume: bool, directory: str | Path = SESSIONS_DIR) -> tuple[Se
     return session, [], note
 
 
+def terminal_asker(read: Callable[[str], str] = input,
+                   write: Callable[[str], None] = print) -> Asker:
+    """Build the function that asks the person about one tool call. Anything
+    other than a clear yes counts as no, and so does closing the terminal."""
+    answers = {"y": "yes", "yes": "yes", "a": "always", "always": "always"}
+
+    def ask(tool, args) -> str:
+        write(f"\nNono wants to run {tool.name}:")
+        for line in describe_call(args):
+            write("    " + line)
+        try:
+            answer = read("Allow? [y]es / [n]o / [a]lways for this exact call > ")
+        except (EOFError, KeyboardInterrupt):
+            return "no"
+        return answers.get(answer.strip().lower(), "no")
+
+    return ask
+
+
 def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict],
-         read: Callable[[str], str] = input, write: Callable[[str], None] = print) -> int:
+         read: Callable[[str], str] = input, write: Callable[[str], None] = print,
+         system: str = IDENTITY, context: ContextManager | None = None,
+         stream: Callable[[str], None] | None = None) -> int:
     """Talk until the user leaves. `read` and `write` are the keyboard and
-    the screen; tests replace them with scripted ones."""
-    messages = [{"role": "system", "content": SYSTEM}, *history]
+    the screen; tests replace them with scripted ones. `system` is the system
+    prompt, built once at the start (nono/prompt.py). `context` keeps the
+    conversation inside the model's window (nono/context.py). `stream` prints
+    a piece of text without ending the line; with it, replies are shown as
+    they arrive."""
+    state = ChatState(model=model, tools=tools, session=session,
+                      messages=[{"role": "system", "content": system}, *history],
+                      write=write, context=context)
+    messages = state.messages
+    # Streaming display: `line_open` is True while a reply is being printed
+    # piece by piece. `shown_live` says whether the latest reply was.
+    line_open = shown_live = False
+
+    def show_piece(piece: str) -> None:
+        nonlocal line_open
+        if not line_open:
+            stream("\nnono> ")
+            line_open = True
+        stream(piece)
+
+    def end_line() -> None:
+        nonlocal line_open, shown_live
+        shown_live = line_open
+        if line_open:
+            stream("\n")
+            line_open = False
+
+    def make_room(conversation: list[dict]) -> None:
+        """Called before every model call."""
+        if context is None:
+            return
+        change = context.fit(conversation)
+        if change is None:
+            return
+        if change.kind == "compacted":
+            # Saved as one more line, so resuming gives this same conversation.
+            state.session.record_compaction(change.summary, change.kept)
+            write("  · the conversation was long, so its older part was summarized")
+        else:
+            write("  · old tool results were removed to make room")
 
     def show(kind: str, event: dict) -> None:
         """Print what the loop is doing, so it can be watched."""
-        if kind == "tool_start":
+        if kind == "model":
+            end_line()      # one model reply is complete
+        elif kind == "tool_start":
             write(f"  · {event['tool']} {event['args']}")
 
-    while True:
+    while not state.done:
         try:
             text = read("\nyou> ").strip()
         except (EOFError, KeyboardInterrupt):
@@ -55,23 +116,48 @@ def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict
             continue
         if text in ("exit", "quit"):
             return 0
+        if is_command(text):
+            dispatch(state, text)
+            continue
         message = {"role": "user", "content": text}
         messages.append(message)
-        session.append(message)
+        state.session.append(message)
         try:
-            result = run_loop(model, messages, tools, observer=show, record=session.append)
+            result = run_loop(model, messages, tools, observer=show,
+                              # A lambda, not the method: /clear replaces the session.
+                              record=lambda new: state.session.append(new),
+                              prepare=make_room,
+                              on_text=show_piece if stream is not None else None)
         except ModelError as exc:
             # The message stays where it is: the session file is append-only,
             # and the model will see it together with whatever is sent next.
+            end_line()
             write(f"Error: {exc}")
             continue
         except KeyboardInterrupt:
             # Ctrl-C in the middle of a turn can leave a tool call without a
             # result. Close it, so the next request is still valid.
+            end_line()
             messages[:] = repair(messages)
             write("\nInterrupted. The conversation so far is kept.")
             continue
-        write(f"\nnono> {result.reply}")
+        if not shown_live:
+            write(f"\nnono> {result.reply}")
+    return 0
+
+
+def print_piece(piece: str) -> None:
+    """Print without ending the line, and at once: output is normally held
+    back until a line is complete, which would defeat streaming."""
+    print(piece, end="", flush=True)
+
+
+def context_budget() -> int:
+    """The token budget, from NONO_CONTEXT_TOKENS when it holds a number."""
+    try:
+        return max(1, int(os.environ["NONO_CONTEXT_TOKENS"]))
+    except (KeyError, ValueError):
+        return DEFAULT_BUDGET
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -79,6 +165,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="store_true", help="print the version and exit")
     parser.add_argument("-c", "--continue", dest="resume", action="store_true",
                         help="pick up the most recent session saved in this directory")
+    parser.add_argument("--no-stream", action="store_true",
+                        help="wait for each reply to be complete before showing it")
     args = parser.parse_args(argv)
     if args.version:
         print(f"nono {__version__}")
@@ -89,9 +177,12 @@ def main(argv: list[str] | None = None) -> int:
         print(exc)
         return 1
     session, history, note = open_session(args.resume)
-    print("Nono is ready. Type exit to quit.")
+    print("Nono is ready. Type /help for commands, /exit to quit.")
     print(note)
-    return chat(model, default_tools("."), session, history)
+    tools = default_tools(".", Permissions(ask=terminal_asker()))
+    return chat(model, tools, session, history, system=build_system_prompt("."),
+                context=ContextManager(model, budget=context_budget()),
+                stream=None if args.no_stream else print_piece)
 
 
 if __name__ == "__main__":
