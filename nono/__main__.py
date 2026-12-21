@@ -12,10 +12,12 @@ from nono import __version__
 from nono.commands import ChatState, dispatch, is_command
 from nono.context import DEFAULT_BUDGET, ContextManager
 from nono.loop import run_loop
+from nono.memory import MemoryStore, memory_tools
 from nono.model import Model, ModelError, OpenAICompatModel
 from nono.permissions import Asker, Permissions, describe_call
 from nono.prompt import IDENTITY, build_system_prompt
 from nono.session import SESSIONS_DIR, Session, repair
+from nono.skills import Skill, find_skills, skill_tool, skills_index
 from nono.tools import ToolRegistry, default_tools
 
 def open_session(resume: bool, directory: str | Path = SESSIONS_DIR) -> tuple[Session, list[dict], str]:
@@ -56,7 +58,8 @@ def terminal_asker(read: Callable[[str], str] = input,
 def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict],
          read: Callable[[str], str] = input, write: Callable[[str], None] = print,
          system: str = IDENTITY, context: ContextManager | None = None,
-         stream: Callable[[str], None] | None = None) -> int:
+         stream: Callable[[str], None] | None = None,
+         skills: list[Skill] | None = None, memory: MemoryStore | None = None) -> int:
     """Talk until the user leaves. `read` and `write` are the keyboard and
     the screen; tests replace them with scripted ones. `system` is the system
     prompt, built once at the start (nono/prompt.py). `context` keeps the
@@ -65,7 +68,8 @@ def chat(model: Model, tools: ToolRegistry, session: Session, history: list[dict
     they arrive."""
     state = ChatState(model=model, tools=tools, session=session,
                       messages=[{"role": "system", "content": system}, *history],
-                      write=write, context=context)
+                      write=write, context=context, skills=list(skills or []),
+                      memory=memory)
     messages = state.messages
     # Streaming display: `line_open` is True while a reply is being printed
     # piece by piece. `shown_live` says whether the latest reply was.
@@ -180,9 +184,19 @@ def main(argv: list[str] | None = None) -> int:
     print("Nono is ready. Type /help for commands, /exit to quit.")
     print(note)
     tools = default_tools(".", Permissions(ask=terminal_asker()))
-    return chat(model, tools, session, history, system=build_system_prompt("."),
+    skills = find_skills(".")
+    if skills:
+        tools.register(skill_tool(skills))
+    memory = MemoryStore()
+    for tool in memory_tools(memory):
+        tools.register(tool)
+    # The memory index is read once, here. A fact saved during this session
+    # is already in the conversation; it joins the prompt at the next start.
+    system = build_system_prompt(".", skills=skills_index(skills), memory=memory.index())
+    return chat(model, tools, session, history, system=system,
                 context=ContextManager(model, budget=context_budget()),
-                stream=None if args.no_stream else print_piece)
+                stream=None if args.no_stream else print_piece, skills=skills,
+                memory=memory)
 
 
 if __name__ == "__main__":
