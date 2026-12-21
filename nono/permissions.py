@@ -87,7 +87,8 @@ def describe_call(args: dict[str, Any], max_lines: int = 12, max_chars: int = 60
     for key, value in args.items():
         text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
         shown = text[:max_chars].splitlines()[:max_lines] or [""]
-        cut = len("\n".join(shown)) < len(text)
+        # A line break at the very end is not shown as a line, and is not a cut.
+        cut = len("\n".join(shown)) < len(text.rstrip("\n"))
         if len(shown) == 1 and not cut:
             lines.append(f"{key}: {shown[0]}")
             continue

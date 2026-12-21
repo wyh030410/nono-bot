@@ -1,0 +1,13 @@
+{
+  "name": "find-definition",
+  "files": {
+    "app/main.py": "from app.net import connect\n\n\ndef run():\n    return connect()\n",
+    "app/net.py": "from app.settings import parse_port\n\n\ndef connect():\n    return parse_port('8080')\n",
+    "app/settings.py": "def parse_port(text):\n    return int(text)\n",
+    "README.md": "parse_port is used by the network code.\n"
+  },
+  "prompt": "Which file defines the function parse_port? Answer with the file's path.",
+  "checks": [
+    {"type": "reply_contains", "text": "settings.py"}
+  ]
+}

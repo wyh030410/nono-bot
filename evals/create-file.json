@@ -1,0 +1,7 @@
+{
+  "name": "create-file",
+  "prompt": "Create a file named hello.txt that contains exactly one line: hello nono",
+  "checks": [
+    {"type": "file_equals", "path": "hello.txt", "text": "hello nono"}
+  ]
+}

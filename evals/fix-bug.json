@@ -1,0 +1,11 @@
+{
+  "name": "fix-bug",
+  "files": {
+    "calc.py": "def add(a, b):\n    return a - b\n\n\ndef double(a):\n    return a * 2\n"
+  },
+  "prompt": "add() in calc.py returns the wrong result. Fix it.",
+  "checks": [
+    {"type": "command_succeeds", "command": "{python} -c \"import calc; assert calc.add(2, 3) == 5\""},
+    {"type": "file_contains", "path": "calc.py", "text": "return a * 2"}
+  ]
+}
