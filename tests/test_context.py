@@ -114,6 +114,25 @@ def test_compaction_replaces_the_older_part_with_a_summary():
                             assistant("answer 2")]
 
 
+def test_an_empty_summary_never_replaces_the_conversation():
+    model = ScriptedModel([Completion(text="   ")])
+    messages = long_conversation()
+    before = [dict(message) for message in messages]
+    change = ContextManager(model, budget=10, keep_recent=4).fit(messages)
+    # The old tool results were still trimmed, but every message is there.
+    assert change.kind == "trimmed"
+    assert len(messages) == len(before)
+    assert [m.get("role") for m in messages] == [m.get("role") for m in before]
+    assert messages[1] == user("question 0")
+
+
+def test_the_estimate_counts_mixed_text_the_same_fast_way():
+    messages = [user("abcd" * 1000 + "中文" * 500)]
+    # 4,000 ASCII letters are 1,000 tokens; 1,000 Chinese characters are 1,000
+    # more; the JSON around the text adds a few ASCII characters.
+    assert 2000 <= estimate_tokens(messages) <= 2010
+
+
 def test_the_summarizer_gets_the_older_part_as_text_and_no_tools():
     model = ScriptedModel([Completion(text="summary")])
     messages = long_conversation()

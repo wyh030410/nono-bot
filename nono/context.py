@@ -28,7 +28,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from nono.model import Model
+from nono.model import Model, ModelError
 
 DEFAULT_BUDGET = 100_000     # tokens; set NONO_CONTEXT_TOKENS to match your model
 KEEP_RECENT = 10             # messages at the end that are never trimmed or summarized
@@ -58,11 +58,12 @@ def estimate_tokens(messages: list[dict[str, Any]]) -> int:
     about one token each. It is an estimate: a budget should leave a margin."""
     ascii_chars = other_chars = 0
     for message in messages:
-        for char in json.dumps(message, ensure_ascii=False):
-            if char.isascii():
-                ascii_chars += 1
-            else:
-                other_chars += 1
+        text = json.dumps(message, ensure_ascii=False)
+        # Dropping the non-ASCII characters counts the ASCII ones in C, which
+        # is far faster than a Python loop over every character.
+        ascii_count = len(text.encode("ascii", "ignore"))
+        ascii_chars += ascii_count
+        other_chars += len(text) - ascii_count
     return ascii_chars // 4 + other_chars
 
 
@@ -96,6 +97,11 @@ def render(messages: list[dict[str, Any]]) -> str:
     return "\n\n".join(parts)
 
 
+class EmptySummary(ModelError):
+    """The summarizer answered with nothing. Replacing the older messages with
+    an empty summary would lose them, so the conversation is left as it is."""
+
+
 @dataclass
 class Change:
     """What fit() did to the conversation."""
@@ -118,7 +124,11 @@ class ContextManager:
         trimmed = trim(messages, self.keep_recent)
         if trimmed and estimate_tokens(messages) <= self.budget:
             return Change("trimmed")
-        return self.compact(messages) or (Change("trimmed") if trimmed else None)
+        try:
+            change = self.compact(messages)
+        except EmptySummary:
+            change = None    # over budget, but nothing is lost; the next call tries again
+        return change or (Change("trimmed") if trimmed else None)
 
     def compact(self, messages: list[dict[str, Any]]) -> Change | None:
         """Replace everything but the system prompt and the recent messages
@@ -134,6 +144,8 @@ class ContextManager:
         request = [{"role": "system", "content": SUMMARY_INSTRUCTIONS},
                    {"role": "user", "content": render(messages[start:cut])}]
         text = self.model.complete(request, []).text.strip()
+        if not text:
+            raise EmptySummary("the summary came back empty, so the conversation was kept as it was")
         summary = {"role": "user", "content": f"{SUMMARY_HEADER}\n\n{text}"}
         recent = messages[cut:]
         messages[start:] = [summary, *recent]
